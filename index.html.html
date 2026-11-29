@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Timberfall Hold: Idle Frontier</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #142218; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #fff; }
+  #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; z-index: 1; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; }
+  .top-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .pill-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pill {
+    background: rgba(18, 28, 22, 0.86);
+    border: 2px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    padding: 7px 13px;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    backdrop-filter: blur(6px);
+  }
+  .hp-bar-wrap { width: 92px; height: 10px; background: rgba(255,255,255,0.14); border-radius: 99px; overflow: hidden; }
+  .hp-bar-fill { height: 100%; border-radius: 99px; transition: width 0.15s ease; }
+  #hero-hp-fill { background: linear-gradient(90deg, #ff5e62, #38ef7d); width: 100%; }
+  #base-hp-fill { background: linear-gradient(90deg, #f7971e, #ffd200); width: 100%; }
+
+  .wave-banner {
+    background: linear-gradient(135deg, rgba(32, 48, 38, 0.92), rgba(20, 32, 24, 0.92));
+    border: 2px solid #f59e0b;
+    border-radius: 16px;
+    padding: 8px 16px;
+    text-align: center;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+  }
+  .wave-title { font-size: 13px; text-transform: uppercase; letter-spacing: 0.8px; color: #fbbf24; font-weight: 900; }
+  .wave-sub { font-size: 12px; color: #d1fae5; font-weight: 700; margin-top: 2px; }
+
+  /* Upgrade / Build Card */
+  #pad-card {
+    align-self: center;
+    width: min(390px, 92vw);
+    background: rgba(17, 26, 21, 0.94);
+    border: 2px solid #34d399;
+    border-radius: 18px;
+    padding: 13px 16px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.55);
+    pointer-events: auto;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .pad-header { display: flex; justify-content: space-between; align-items: center; }
+  .pad-name { font-size: 16px; font-weight: 900; color: #6ee7b7; }
+  .pad-lvl { font-size: 12px; font-weight: 800; background: rgba(52, 211, 153, 0.18); color: #a7f3d0; padding: 3px 9px; border-radius: 99px; }
+  .pad-desc { font-size: 13px; color: #e2e8f0; line-height: 1.35; }
+  .pad-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
+  .pad-cost { font-size: 13px; font-weight: 800; color: #fde68a; }
+  #build-btn {
+    background: linear-gradient(180deg, #34d399, #059669);
+    color: #06281e;
+    border: none;
+    border-radius: 12px;
+    padding: 9px 15px;
+    font-weight: 900;
+    font-size: 13px;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #047857;
+    transition: transform 0.08s ease;
+  }
+  #build-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #047857; }
+  #build-btn:disabled { background: #475569; color: #94a3b8; box-shadow: 0 4px 0 #334155; cursor: not-allowed; }
+  .arm-bar-wrap { width: 100%; height: 6px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
+  #arm-bar-fill { width: 0%; height: 100%; background: #34d399; transition: width 0.05s linear; }
+
+  /* Toast */
+  #toast {
+    position: fixed; top: 82px; left: 50%; transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.9); border: 1.5px solid #fbbf24; color: #fef3c7;
+    padding: 7px 16px; border-radius: 99px; font-weight: 800; font-size: 13px;
+    opacity: 0; transition: opacity 0.25s ease; pointer-events: none; z-index: 20;
+  }
+
+  /* Modals */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 9999;
+    background: radial-gradient(circle at center, rgba(16, 28, 20, 0.72), rgba(8, 14, 10, 0.9));
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-box {
+    width: min(440px, 94vw);
+    background: linear-gradient(180deg, #1e2e24, #142019);
+    border: 3px solid #fbbf24;
+    border-radius: 24px;
+    padding: 26px 24px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+  }
+  .badge {
+    display: inline-block; background: rgba(251, 191, 36, 0.16); color: #fcd34d;
+    border: 1px solid rgba(251, 191, 36, 0.4); border-radius: 99px;
+    padding: 4px 12px; font-size: 11px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .modal-box h1 { font-size: 28px; font-weight: 900; color: #fff; line-height: 1.15; margin-bottom: 10px; }
+  .modal-box p { font-size: 14px; color: #cbd5e1; line-height: 1.5; margin-bottom: 18px; }
+  .controls-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; text-align: left;
+    background: rgba(0,0,0,0.28); padding: 12px; border-radius: 14px; margin-bottom: 20px; font-size: 12px; color: #e2e8f0;
+  }
+  .cta-btn {
+    position: relative; z-index: 10000;
+    width: 100%; padding: 15px 20px; border: none; border-radius: 16px;
+    background: linear-gradient(180deg, #fbbf24, #d97706);
+    color: #1c1102; font-size: 18px; font-weight: 900; letter-spacing: 0.5px;
+    cursor: pointer; box-shadow: 0 6px 0 #92400e;
+  }
+  .cta-btn:active { transform: translateY(3px); box-shadow: 0 3px 0 #92400e; }
+
+  /* Virtual Joystick */
+  #joy-zone {
+    position: fixed; width: 110px; height: 110px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.28); background: rgba(255,255,255,0.08);
+    pointer-events: none; display: none; z-index: 15; transform: translate(-50%, -50%);
+  }
+  #joy-knob {
+    position: absolute; width: 44px; height: 44px; border-radius: 50%;
+    background: rgba(255,255,255,0.75); top: 50%; left: 50%; transform: translate(-50%, -50%);
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+
+<div id="hud">
+  <div class="top-bar">
+    <div class="pill-group">
+      <div class="pill" title="Hero Health">
+        <span>❤️</span>
+        <div class="hp-bar-wrap"><div id="hero-hp-fill" class="hp-bar-fill"></div></div>
+        <span id="hero-hp-text">135/135</span>
+      </div>
+      <div class="pill" title="Watchtower Health">
+        <span>🏰</span>
+        <div class="hp-bar-wrap"><div id="base-hp-fill" class="hp-bar-fill"></div></div>
+        <span id="base-hp-text">250/250</span>
+      </div>
+      <div class="pill"><span>🪵</span><span id="wood-text">15</span></div>
+      <div class="pill"><span>🪨</span><span id="stone-text">10</span></div>
+      <div class="pill"><span>🔫</span><span id="weapon-text">Lv.1 Pistol</span></div>
+    </div>
+
+    <div class="wave-banner">
+      <div class="wave-title" id="wave-title">Level 1 — Outpost Clearing</div>
+      <div class="wave-sub" id="wave-sub">Zombies Remaining: 5</div>
+    </div>
+  </div>
+
+  <div id="pad-card">
+    <div class="pad-header">
+      <span class="pad-name" id="pad-name">North Gate Wall</span>
+      <span class="pad-lvl" id="pad-lvl">Lv. 0 → 1</span>
+    </div>
+    <div class="pad-desc" id="pad-desc">Build a timber barricade to block incoming zombies.</div>
+    <div class="arm-bar-wrap"><div id="arm-bar-fill"></div></div>
+    <div class="pad-footer">
+      <span class="pad-cost" id="pad-cost">Cost: 8 🪵</span>
+      <button id="build-btn" type="button">🔨 BUILD [E]</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast">Wave Cleared! Outpost Patched +12 HP</div>
+<div id="joy-zone"><div id="joy-knob"></div></div>
+
+<div id="start-modal" class="modal-overlay">
+  <div class="modal-box">
+    <div class="badge">3D Arcade Base Defense</div>
+    <h1>Timberfall Hold:<br/>Idle Frontier</h1>
+    <p>Chop timber, mine stone, fortify your clearing, and defend the frontier watchtower from relentless zombie waves.</p>
+    <div class="controls-grid">
+      <div>🕹️ <b>Move:</b> WASD / Drag / Tap</div>
+      <div>🪓 <b>Harvest:</b> Walk near Trees/Rocks</div>
+      <div>🔨 <b>Build:</b> Pause on Pad or Press E</div>
+      <div>🔫 <b>Combat:</b> Auto-fires in range</div>
+    </div>
+    <button id="start-btn" class="cta-btn" type="button" onclick="window.__startGame && window.__startGame()">▶ PLAY NOW</button>
+  </div>
+</div>
+
+<div id="gameover-modal" class="modal-overlay" style="display:none;">
+  <div class="modal-box">
+    <div class="badge">Outpost Overrun</div>
+    <h1>Watchtower Fallen</h1>
+    <p id="gameover-stats">You survived until Level 1.</p>
+    <button id="restart-btn" class="cta-btn" type="button" onclick="window.__restartGame && window.__restartGame()">↻ PLAY AGAIN</button>
+  </div>
+</div>
+
+<script>
+window.__gameStarted = false;
+window.__startGame = function() {
+  window.__gameStarted = true;
+  var sm = document.getElementById('start-modal');
+  if (sm) sm.style.display = 'none';
+  if (window.__initAudio) window.__initAudio();
+};
+window.__restartGame = function() {
+  if (window.__resetWorld) window.__resetWorld();
+  var gm = document.getElementById('gameover-modal');
+  if (gm) gm.style.display = 'none';
+  window.__gameStarted = true;
+};
+document.addEventListener('keydown', function(e) {
+  if (!window.__gameStarted && (e.key === 'Enter' || e.key === ' ')) {
+    var sm = document.getElementById('start-modal');
+    if (sm && sm.style.display !== 'none') {
+      e.preventDefault();
+      window.__startGame();
+    }
+  }
+});
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function() {
+  // Simple Web Audio Synth
+  let audioCtx = null;
+  window.__initAudio = function() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  };
+  function playTone(freq, dur, type, vol) {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type || 'triangle';
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol || 0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  }
+
+  // Scene & Renderer
+  const canvas = document.getElementById('game-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1b3324);
+  scene.fog = new THREE.FogExp2(0x1b3324, 0.013);
+
+  const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 180);
+  camera.position.set(0, 24, 24);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Lights
+  const hemiLight = new THREE.HemisphereLight(0xdff9fb, 0x2d4a36, 0.85);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xfff3d6, 1.05);
+  dirLight.position.set(18, 32, 20);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(2048, 2048);
+  const d = 38;
+  dirLight.shadow.camera.left = -d;
+  dirLight.shadow.camera.right = d;
+  dirLight.shadow.camera.top = d;
+  dirLight.shadow.camera.bottom = -d;
+  scene.add(dirLight);
+
+  // Ground Clearing (Expanded Radius 34)
+  const MAP_RADIUS = 34;
+  const grassGeo = new THREE.CylinderGeometry(MAP_RADIUS, MAP_RADIUS + 1.5, 1.4, 48);
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x3b7a47, roughness: 0.85 });
+  const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+  grassMesh.position.y = -0.7;
+  grassMesh.receiveShadow = true;
+  scene.add(grassMesh);
+
+  const plazaGeo = new THREE.CylinderGeometry(12.5, 13.2, 0.14, 36);
+  const plazaMat = new THREE.MeshStandardMaterial({ color: 0x9c7a54, roughness: 0.9 });
+  const plazaMesh = new THREE.Mesh(plazaGeo, plazaMat);
+  plazaMesh.position.y = 0.02;
+  plazaMesh.receiveShadow = true;
+  scene.add(plazaMesh);
+
+  // Stronghold Watchtower
+  const towerGroup = new THREE.Group();
+  const baseBlock = new THREE.Mesh(
+    new THREE.BoxGeometry(4.2, 3.2, 4.2),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 })
+  );
+  baseBlock.position.y = 1.6;
+  baseBlock.castShadow = true;
+  baseBlock.receiveShadow = true;
+  towerGroup.add(baseBlock);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(3.4, 2.3, 4),
+    new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5 })
+  );
+  roof.position.y = 4.35;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  towerGroup.add(roof);
+
+  // Campfire next to tower
+  const firePit = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.9, 1.1, 0.25, 12),
+    new THREE.MeshStandardMaterial({ color: 0x475569 })
+  );
+  firePit.position.set(3.2, 0.12, 2.2);
+  towerGroup.add(firePit);
+
+  const flame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.55, 1.2, 8),
+    new THREE.MeshBasicMaterial({ color: 0xff7b00 })
+  );
+  flame.position.set(3.2, 0.75, 2.2);
+  towerGroup.add(flame);
+
+  const fireLight = new THREE.PointLight(0xff8c00, 1.4, 12);
+  fireLight.position.set(3.2, 1.6, 2.2);
+  towerGroup.add(fireLight);
+  scene.add(towerGroup);
+
+  // Weapons Table
+  const WEAPONS = [
+    { name: 'Lv.1 Pistol', dmg: 16, rate: 0.48, range: 11.5, pellets: 1, spread: 0, color: 0xfef08a },
+    { name: 'Lv.2 Shotgun', dmg: 13, rate: 0.72, range: 10.5, pellets: 5, spread: 0.34, color: 0xfdba74 },
+    { name: 'Lv.3 Carbine', dmg: 22, rate: 0.26, range: 13.5, pellets: 1, spread: 0.04, color: 0x93c5fd },
+    { name: 'Lv.4 Twin Railgun', dmg: 34, rate: 0.32, range: 15.0, pellets: 2, spread: 0.08, color: 0xc4b5fd },
+    { name: 'Lv.5 Solar Plasma', dmg: 44, rate: 0.28, range: 16.5, pellets: 3, spread: 0.14, color: 0x5eead4 }
+  ];
+
+  const CAMPAIGN = [
+    { title: 'Level 1 — Outpost Clearing', count: 5, speed: 2.35, hpMult: 0.85, spawnRate: 2.1 },
+    { title: 'Level 2 — Shambler Surge', count: 9, speed: 2.65, hpMult: 1.0, spawnRate: 1.8 },
+    { title: 'Level 3 — Brute Breach', count: 14, speed: 2.85, hpMult: 1.2, spawnRate: 1.55 },
+    { title: 'Level 4 — Nightfall Horde', count: 19, speed: 3.1, hpMult: 1.4, spawnRate: 1.35 },
+    { title: 'Level 5 — Siege Citadel', count: 25, speed: 3.3, hpMult: 1.65, spawnRate: 1.15 }
+  ];
+
+  // Game State
+  const state = {
+    wood: 15,
+    stone: 10,
+    heroHp: 135,
+    heroMaxHp: 135,
+    baseHp: 250,
+    baseMaxHp: 250,
+    weaponIdx: 0,
+    level: 1,
+    zombiesToSpawn: 5,
+    zombiesAlive: 0,
+    spawnTimer: 1.5,
+    shootTimer: 0,
+    lastHitTimer: 5,
+    moveTarget: null,
+    activePad: null,
+    padArmTimer: 0
+  };
+
+  // Hero Mesh + Backpack Stack
+  const heroGroup = new THREE.Group();
+  const heroBody = new THREE.Mesh(
+    new THREE.BoxGeometry(1.0, 1.3, 0.85),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 })
+  );
+  heroBody.position.y = 0.85;
+  heroBody.castShadow = true;
+  heroGroup.add(heroBody);
+
+  const heroHead = new THREE.Mesh(
+    new THREE.BoxGeometry(0.85, 0.85, 0.85),
+    new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
+  );
+  heroHead.position.y = 1.9;
+  heroHead.castShadow = true;
+  heroGroup.add(heroHead);
+
+  const backpackGroup = new THREE.Group();
+  backpackGroup.position.set(0, 0.8, -0.58);
+  heroGroup.add(backpackGroup);
+
+  heroGroup.position.set(0, 0, 5.5);
+  scene.add(heroGroup);
+
+  function updateBackpackVisuals() {
+    while (backpackGroup.children.length) backpackGroup.remove(backpackGroup.children[0]);
+    const woodCount = Math.min(10, Math.floor(state.wood / 2));
+    const stoneCount = Math.min(10, Math.floor(state.stone / 2));
+    let idx = 0;
+    for (let i = 0; i < woodCount; i++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.16, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0xb45309 })
+      );
+      m.position.y = idx * 0.18;
+      backpackGroup.add(m);
+      idx++;
+    }
+    for (let i = 0; i < stoneCount; i++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.58, 0.18, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8 })
+      );
+      m.position.y = idx * 0.2;
+      backpackGroup.add(m);
+      idx++;
+    }
+  }
+
+  // Click/Tap Move Marker
+  const targetRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.45, 0.72, 24),
+    new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide })
+  );
+  targetRing.rotation.x = -Math.PI / 2;
+  targetRing.position.y = 0.06;
+  targetRing.visible = false;
+  scene.add(targetRing);
+
+  // Resource Nodes (Trees & Stone Boulders)
+  const resources = [];
+  function createTree(x, z) {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.45, 1.5, 8),
+      new THREE.MeshStandardMaterial({ color: 0x78350f })
+    );
+    trunk.position.y = 0.75;
+    trunk.castShadow = true;
+    g.add(trunk);
+
+    const leaves = new THREE.Mesh(
+      new THREE.ConeGeometry(1.45, 2.8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7 })
+    );
+    leaves.position.y = 2.4;
+    leaves.castShadow = true;
+    g.add(leaves);
+
+    g.position.set(x, 0, z);
+    scene.add(g);
+    resources.push({ type: 'wood', x, z, hp: 3, maxHp: 3, respawn: 0, mesh: g });
+  }
+
+  function createRock(x, z) {
+    const g = new THREE.Group();
+    const rock = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(1.05, 0),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 })
+    );
+    rock.position.y = 0.75;
+    rock.castShadow = true;
+    g.add(rock);
+
+    g.position.set(x, 0, z);
+    scene.add(g);
+    resources.push({ type: 'stone', x, z, hp: 3, maxHp: 3, respawn: 0, mesh: g });
+  }
+
+  // Place 16 Trees and 12 Stone Boulders around outer ring
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + 0.15;
+    const r = 17 + (i % 3) * 4.5;
+    createTree(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.35;
+    const r = 19 + (i % 2) * 5.5;
+    createRock(Math.cos(a) * r, Math.sin(a) * r);
+  }
+
+  // Build Pads & Structures
+  const walls = [];
+  const turrets = [];
+  const allies = [];
+
+  function makePadMesh(color) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.35, 1.75, 28),
+      new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+    scene.add(ring);
+    return ring;
+  }
+
+  const pads = [
+    {
+      id: 'wall_n', name: 'North Gate Wall', x: 0, z: -9.5, level: 0, maxLevel: 3,
+      cost: (lvl) => ({ wood: 8 + lvl * 6, stone: lvl * 5 }),
+      desc: (lvl) => lvl === 0 ? 'Construct a timber barricade north of the watchtower.' : 'Reinforce the north wall with stone & spikes (+120 Wall HP).',
+      mesh: makePadMesh(0xfbbf24),
+      onBuild(pad) {
+        if (!pad.struct) {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.8, 0.9), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+          m.position.set(0, 0.9, -11.2);
+          m.castShadow = true;
+          scene.add(m);
+          pad.struct = { mesh: m, x: 0, z: -11.2, hp: 160, maxHp: 160 };
+          walls.push(pad.struct);
+        } else {
+          pad.struct.maxHp += 120;
+          pad.struct.hp = pad.struct.maxHp;
+          pad.struct.mesh.material.color.setHex(pad.level >= 2 ? 0x64748b : 0x78350f);
+          pad.struct.mesh.scale.y = 1 + pad.level * 0.25;
+        }
+      }
+    },
+    {
+      id: 'wall_s', name: 'South Gate Wall', x: 0, z: 9.5, level: 0, maxLevel: 3,
+      cost: (lvl) => ({ wood: 8 + lvl * 6, stone: lvl * 5 }),
+      desc: (lvl) => lvl === 0 ? 'Construct a timber barricade south of the watchtower.' : 'Reinforce the south wall with stone & spikes (+120 Wall HP).',
+      mesh: makePadMesh(0xfbbf24),
+      onBuild(pad) {
+        if (!pad.struct) {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.8, 0.9), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+          m.position.set(0, 0.9, 11.2);
+          m.castShadow = true;
+          scene.add(m);
+          pad.struct = { mesh: m, x: 0, z: 11.2, hp: 160, maxHp: 160 };
+          walls.push(pad.struct);
+        } else {
+          pad.struct.maxHp += 120;
+          pad.struct.hp = pad.struct.maxHp;
+          pad.struct.mesh.material.color.setHex(pad.level >= 2 ? 0x64748b : 0x78350f);
+          pad.struct.mesh.scale.y = 1 + pad.level * 0.25;
+        }
+      }
+    },
+    {
+      id: 'turret_w', name: 'West Auto-Turret', x: -8.5, z: 0, level: 0, maxLevel: 3,
+      cost: (lvl) => ({ wood: 10 + lvl * 6, stone: 6 + lvl * 6 }),
+      desc: (lvl) => lvl === 0 ? 'Deploy an automated sentry turret on the west flank.' : 'Upgrade turret barrel speed and projectile damage.',
+      mesh: makePadMesh(0x38bdf8),
+      onBuild(pad) {
+        if (!pad.struct) {
+          const g = new THREE.Group();
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 1.4, 10), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+          base.position.y = 0.7;
+          const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 1.3), new THREE.MeshStandardMaterial({ color: 0x38bdf8 }));
+          head.position.y = 1.65;
+          g.add(base, head);
+          g.position.set(-10.2, 0, 0);
+          scene.add(g);
+          pad.struct = { mesh: g, x: -10.2, z: 0, cd: 0, dmg: 18, rate: 0.65 };
+          turrets.push(pad.struct);
+        } else {
+          pad.struct.dmg += 12;
+          pad.struct.rate = Math.max(0.25, pad.struct.rate - 0.14);
+        }
+      }
+    },
+    {
+      id: 'turret_e', name: 'East Auto-Turret', x: 8.5, z: 0, level: 0, maxLevel: 3,
+      cost: (lvl) => ({ wood: 10 + lvl * 6, stone: 6 + lvl * 6 }),
+      desc: (lvl) => lvl === 0 ? 'Deploy an automated sentry turret on the east flank.' : 'Upgrade turret barrel speed and projectile damage.',
+      mesh: makePadMesh(0x38bdf8),
+      onBuild(pad) {
+        if (!pad.struct) {
+          const g = new THREE.Group();
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 1.4, 10), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+          base.position.y = 0.7;
+          const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 1.3), new THREE.MeshStandardMaterial({ color: 0x38bdf8 }));
+          head.position.y = 1.65;
+          g.add(base, head);
+          g.position.set(10.2, 0, 0);
+          scene.add(g);
+          pad.struct = { mesh: g, x: 10.2, z: 0, cd: 0, dmg: 18, rate: 0.65 };
+          turrets.push(pad.struct);
+        } else {
+          pad.struct.dmg += 12;
+          pad.struct.rate = Math.max(0.25, pad.struct.rate - 0.14);
+        }
+      }
+    },
+    {
+      id: 'armory', name: 'Armory Forge', x: -6.2, z: 6.2, level: 0, maxLevel: 4,
+      cost: (lvl) => ({ wood: 10 + lvl * 8, stone: 8 + lvl * 8 }),
+      desc: (lvl) => `Forge next weapon tier: ${WEAPONS[Math.min(4, lvl + 1)].name}.`,
+      mesh: makePadMesh(0xf43f5e),
+      onBuild(pad) {
+        state.weaponIdx = Math.min(WEAPONS.length - 1, pad.level);
+      }
+    },
+    {
+      id: 'camp', name: 'Survivor Camp', x: 6.2, z: 6.2, level: 0, maxLevel: 2,
+      cost: (lvl) => ({ wood: 14 + lvl * 10, stone: 8 + lvl * 8 }),
+      desc: (lvl) => lvl === 0 ? 'Recruit an autonomous Lumberjack to gather wood.' : 'Recruit a Frontier Rifle Guard to patrol & shoot zombies.',
+      mesh: makePadMesh(0xa855f7),
+      onBuild(pad) {
+        const isLumberjack = pad.level === 1;
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(0.85, 1.5, 0.85),
+          new THREE.MeshStandardMaterial({ color: isLumberjack ? 0xf59e0b : 0xa855f7 })
+        );
+        m.position.set(isLumberjack ? 4 : -4, 0.75, 4);
+        m.castShadow = true;
+        scene.add(m);
+        allies.push({ role: isLumberjack ? 'lumberjack' : 'guard', mesh: m, x: m.position.x, z: m.position.z, cd: 0 });
+      }
+    },
+    {
+      id: 'workshop', name: 'Workshop & Repair', x: 6.2, z: -6.2, level: 0, maxLevel: 5,
+      cost: (lvl) => ({ wood: 6 + lvl * 4, stone: 4 + lvl * 4 }),
+      desc: () => 'Heal Hero & Watchtower (+80 HP), repair walls, and gain +35 Max Hero HP.',
+      mesh: makePadMesh(0x34d399),
+      onBuild() {
+        state.heroMaxHp += 35;
+        state.heroHp = Math.min(state.heroMaxHp, state.heroHp + 80);
+        state.baseHp = Math.min(state.baseMaxHp, state.baseHp + 80);
+        walls.forEach(w => { w.hp = w.maxHp; });
+      }
+    }
+  ];
+
+  // Zombies & Projectiles
+  const zombies = [];
+  const bullets = [];
+
+  function spawnZombie() {
+    const cfg = CAMPAIGN[Math.min(CAMPAIGN.length - 1, state.level - 1)];
+    const extraScale = state.level > CAMPAIGN.length ? 1 + (state.level - CAMPAIGN.length) * 0.18 : 1;
+    const roll = Math.random();
+    let kind = 'shambler', hp = 36, speed = cfg.speed, dmg = 6, scale = 1, color = 0x14b8a6;
+    if (state.level >= 2 && roll > 0.68) {
+      kind = 'runner'; hp = 26; speed = cfg.speed * 1.32; dmg = 5; scale = 0.88; color = 0x2dd4bf;
+    } else if (state.level >= 3 && roll < 0.22) {
+      kind = 'brute'; hp = 95; speed = cfg.speed * 0.72; dmg = 12; scale = 1.42; color = 0x0f766e;
+    }
+    hp = Math.round(hp * cfg.hpMult * extraScale);
+
+    const angle = Math.random() * Math.PI * 2;
+    const spawnR = MAP_RADIUS - 1.5;
+    const x = Math.cos(angle) * spawnR;
+    const z = Math.sin(angle) * spawnR;
+
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95 * scale, 1.55 * scale, 0.85 * scale),
+      new THREE.MeshStandardMaterial({ color })
+    );
+    body.position.y = 0.78 * scale;
+    body.castShadow = true;
+    g.add(body);
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.1), eyeMat);
+    eyeL.position.set(-0.2 * scale, 1.25 * scale, 0.44 * scale);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = 0.2 * scale;
+    g.add(eyeL, eyeR);
+
+    g.position.set(x, 0, z);
+    scene.add(g);
+    zombies.push({ x, z, hp, maxHp: hp, speed, dmg, atkCd: 0, mesh: g });
+    state.zombiesAlive++;
+  }
+
+  function fireBullet(x, z, tx, tz, dmg, color) {
+    const dx = tx - x, dz = tz - z;
+    const len = Math.hypot(dx, dz) || 1;
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 6, 6),
+      new THREE.MeshBasicMaterial({ color })
+    );
+    mesh.position.set(x, 1.1, z);
+    scene.add(mesh);
+    bullets.push({ x, z, vx: (dx / len) * 26, vz: (dz / len) * 26, dmg, life: 0.75, mesh });
+  }
+
+  // Controls (Keyboard + Virtual Joystick + Tap-to-move)
+  const keys = {};
+  window.addEventListener('keydown', (e) => {
+    keys[e.key.toLowerCase()] = true;
+    if ((e.key.toLowerCase() === 'e' || e.key === ' ') && window.__gameStarted && state.activePad) {
+      tryBuildPad(state.activePad);
+    }
+  });
+  window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+  const joyZone = document.getElementById('joy-zone');
+  const joyKnob = document.getElementById('joy-knob');
+  let joyActive = false, joyOrigin = { x: 0, y: 0 }, joyVec = { x: 0, y: 0 }, pointerDownTime = 0;
+
+  const raycaster = new THREE.Raycaster();
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!window.__gameStarted) return;
+    window.__initAudio();
+    joyActive = true;
+    pointerDownTime = performance.now();
+    joyOrigin = { x: e.clientX, y: e.clientY };
+    joyVec = { x: 0, y: 0 };
+    joyZone.style.left = e.clientX + 'px';
+    joyZone.style.top = e.clientY + 'px';
+    joyZone.style.display = 'block';
+    joyKnob.style.transform = 'translate(-50%, -50%)';
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!joyActive) return;
+    const dx = e.clientX - joyOrigin.x;
+    const dy = e.clientY - joyOrigin.y;
+    const dist = Math.hypot(dx, dy);
+    const maxR = 42;
+    const clamped = Math.min(dist, maxR);
+    const ang = Math.atan2(dy, dx);
+    joyVec.x = dist > 6 ? (Math.cos(ang) * clamped) / maxR : 0;
+    joyVec.y = dist > 6 ? (Math.sin(ang) * clamped) / maxR : 0;
+    joyKnob.style.transform = `translate(calc(-50% + ${Math.cos(ang)*clamped}px), calc(-50% + ${Math.sin(ang)*clamped}px))`;
+    if (dist > 10) {
+      state.moveTarget = null;
+      targetRing.visible = false;
+    }
+  });
+
+  window.addEventListener('pointerup', (e) => {
+    if (!joyActive) return;
+    const elapsed = performance.now() - pointerDownTime;
+    const moved = Math.hypot(e.clientX - joyOrigin.x, e.clientY - joyOrigin.y);
+    joyActive = false;
+    joyVec = { x: 0, y: 0 };
+    joyZone.style.display = 'none';
+
+    // Short tap -> Click-to-Move destination
+    if (window.__gameStarted && elapsed < 240 && moved < 10) {
+      const ndc = new THREE.Vector2(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        -(e.clientY / window.innerHeight) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const hit = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(groundPlane, hit)) {
+        const r = Math.hypot(hit.x, hit.z);
+        if (r > MAP_RADIUS - 1.5) {
+          hit.multiplyScalar((MAP_RADIUS - 1.5) / r);
+        }
+        state.moveTarget = { x: hit.x, z: hit.z };
+        targetRing.position.set(hit.x, 0.06, hit.z);
+        targetRing.visible = true;
+      }
+    }
+  });
+
+  // Pad Building Logic
+  const buildBtn = document.getElementById('build-btn');
+  buildBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (state.activePad) tryBuildPad(state.activePad);
+  });
+
+  function canAfford(cost) {
+    return state.wood >= (cost.wood || 0) && state.stone >= (cost.stone || 0);
+  }
+
+  function tryBuildPad(pad) {
+    if (pad.level >= pad.maxLevel && pad.id !== 'workshop') return;
+    const cost = pad.cost(pad.level);
+    if (!canAfford(cost)) {
+      showToast('Need more resources!');
+      return;
+    }
+    state.wood -= (cost.wood || 0);
+    state.stone -= (cost.stone || 0);
+    if (pad.id !== 'workshop') pad.level++;
+    pad.onBuild(pad);
+    state.padArmTimer = 0;
+    updateBackpackVisuals();
+    playTone(520, 0.16, 'triangle', 0.12);
+    showToast(`${pad.name} Upgraded!`);
+  }
+
+  let toastTimeout = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.opacity = '1';
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => { el.style.opacity = '0'; }, 1800);
+  }
+
+  // Reset World for Play Again
+  window.__resetWorld = function() {
+    zombies.forEach(z => scene.remove(z.mesh));
+    zombies.length = 0;
+    bullets.forEach(b => scene.remove(b.mesh));
+    bullets.length = 0;
+    walls.forEach(w => scene.remove(w.mesh));
+    walls.length = 0;
+    turrets.forEach(t => scene.remove(t.mesh));
+    turrets.length = 0;
+    allies.forEach(a => scene.remove(a.mesh));
+    allies.length = 0;
+    pads.forEach(p => { p.level = 0; p.struct = null; });
+
+    state.wood = 15;
+    state.stone = 10;
+    state.heroMaxHp = 135;
+    state.heroHp = 135;
+    state.baseHp = 250;
+    state.weaponIdx = 0;
+    state.level = 1;
+    state.zombiesToSpawn = CAMPAIGN[0].count;
+    state.zombiesAlive = 0;
+    state.spawnTimer = 1.2;
+    state.moveTarget = null;
+    targetRing.visible = false;
+    heroGroup.position.set(0, 0, 5.5);
+    updateBackpackVisuals();
+  };
+
+  updateBackpackVisuals();
+
+  // Main Loop
+  let lastTime = performance.now();
+  let harvestCd = 0;
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    // Flicker campfire
+    flame.scale.y = 0.9 + Math.sin(now * 0.015) * 0.18;
+
+    if (!window.__gameStarted) {
+      // Gentle scenic orbit behind start modal
+      const t = now * 0.00025;
+      camera.position.set(Math.sin(t) * 26, 22, Math.cos(t) * 26);
+      camera.lookAt(0, 1, 0);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    // Hero Movement
+    let mx = 0, mz = 0;
+    if (keys['w'] || keys['arrowup']) mz -= 1;
+    if (keys['s'] || keys['arrowdown']) mz += 1;
+    if (keys['a'] || keys['arrowleft']) mx -= 1;
+    if (keys['d'] || keys['arrowright']) mx += 1;
+    if (Math.abs(joyVec.x) > 0.01 || Math.abs(joyVec.y) > 0.01) {
+      mx = joyVec.x;
+      mz = joyVec.y;
+    }
+
+    if (mx !== 0 || mz !== 0) {
+      state.moveTarget = null;
+      targetRing.visible = false;
+      const len = Math.hypot(mx, mz) || 1;
+      mx /= len; mz /= len;
+    } else if (state.moveTarget) {
+      const dx = state.moveTarget.x - heroGroup.position.x;
+      const dz = state.moveTarget.z - heroGroup.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.25) {
+        mx = dx / d; mz = dz / d;
+      } else {
+        state.moveTarget = null;
+        targetRing.visible = false;
+      }
+    }
+
+    const isMoving = Math.hypot(mx, mz) > 0.05;
+    if (isMoving) {
+      const heroSpeed = 7.4;
+      heroGroup.position.x += mx * heroSpeed * dt;
+      heroGroup.position.z += mz * heroSpeed * dt;
+      const r = Math.hypot(heroGroup.position.x, heroGroup.position.z);
+      if (r > MAP_RADIUS - 1.2) {
+        heroGroup.position.x *= (MAP_RADIUS - 1.2) / r;
+        heroGroup.position.z *= (MAP_RADIUS - 1.2) / r;
+      }
+      heroGroup.rotation.y = Math.atan2(mx, mz);
+    }
+
+    // Smooth Camera Follow
+    const desiredCamX = heroGroup.position.x * 0.72;
+    const desiredCamZ = heroGroup.position.z * 0.72 + 22;
+    camera.position.x += (desiredCamX - camera.position.x) * 6 * dt;
+    camera.position.z += (desiredCamZ - camera.position.z) * 6 * dt;
+    camera.position.y += (23 - camera.position.y) * 6 * dt;
+    camera.lookAt(heroGroup.position.x * 0.85, 0.8, heroGroup.position.z * 0.85);
+
+    // Out-of-combat Hero Regeneration (+4 HP/sec after 3s)
+    state.lastHitTimer += dt;
+    if (state.lastHitTimer >= 3.0 && state.heroHp < state.heroMaxHp) {
+      state.heroHp = Math.min(state.heroMaxHp, state.heroHp + 4 * dt);
+    }
+
+    // Harvest Resources
+    harvestCd -= dt;
+    resources.forEach(res => {
+      if (res.respawn > 0) {
+        res.respawn -= dt;
+        if (res.respawn <= 0) {
+          res.hp = res.maxHp;
+          res.mesh.visible = true;
+        }
+        return;
+      }
+      const d = Math.hypot(heroGroup.position.x - res.x, heroGroup.position.z - res.z);
+      if (d < 2.25 && harvestCd <= 0) {
+        harvestCd = 0.34;
+        res.hp--;
+        res.mesh.scale.setScalar(0.85);
+        setTimeout(() => { if (res.mesh) res.mesh.scale.setScalar(1); }, 90);
+        if (res.type === 'wood') state.wood += 2;
+        else state.stone += 2;
+        updateBackpackVisuals();
+        playTone(res.type === 'wood' ? 240 : 360, 0.08, 'square', 0.05);
+        if (res.hp <= 0) {
+          res.respawn = 9.0;
+          res.mesh.visible = false;
+        }
+      }
+    });
+
+    // Allies AI
+    allies.forEach(ally => {
+      if (ally.role === 'lumberjack') {
+        const tree = resources.find(r => r.type === 'wood' && r.respawn <= 0);
+        if (tree) {
+          const dx = tree.x - ally.x, dz = tree.z - ally.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 1.8) {
+            ally.x += (dx / d) * 4.5 * dt;
+            ally.z += (dz / d) * 4.5 * dt;
+            ally.mesh.position.set(ally.x, 0.75, ally.z);
+          } else {
+            ally.cd -= dt;
+            if (ally.cd <= 0) {
+              ally.cd = 1.2;
+              state.wood += 1;
+              updateBackpackVisuals();
+            }
+          }
+        }
+      } else if (ally.role === 'guard') {
+        ally.cd -= dt;
+        if (ally.cd <= 0 && zombies.length > 0) {
+          let nearest = null, bestD = 14;
+          zombies.forEach(z => {
+            const d = Math.hypot(z.x - ally.x, z.z - ally.z);
+            if (d < bestD) { bestD = d; nearest = z; }
+          });
+          if (nearest) {
+            ally.cd = 0.65;
+            fireBullet(ally.x, ally.z, nearest.x, nearest.z, 16, 0xd8b4fe);
+          }
+        }
+      }
+    });
+
+    // Auto-Turrets
+    turrets.forEach(t => {
+      t.cd -= dt;
+      if (t.cd <= 0 && zombies.length > 0) {
+        let nearest = null, bestD = 15;
+        zombies.forEach(z => {
+          const d = Math.hypot(z.x - t.x, z.z - t.z);
+          if (d < bestD) { bestD = d; nearest = z; }
+        });
+        if (nearest) {
+          t.cd = t.rate;
+          fireBullet(t.x, t.z, nearest.x, nearest.z, t.dmg, 0x38bdf8);
+        }
+      }
+    });
+
+    // Hero Auto-Shoot
+    const wep = WEAPONS[state.weaponIdx];
+    state.shootTimer -= dt;
+    if (state.shootTimer <= 0 && zombies.length > 0) {
+      let nearest = null, bestD = wep.range;
+      zombies.forEach(z => {
+        const d = Math.hypot(z.x - heroGroup.position.x, z.z - heroGroup.position.z);
+        if (d < bestD) { bestD = d; nearest = z; }
+      });
+      if (nearest) {
+        state.shootTimer = wep.rate;
+        const baseAng = Math.atan2(nearest.z - heroGroup.position.z, nearest.x - heroGroup.position.x);
+        for (let p = 0; p < wep.pellets; p++) {
+          const offset = (p - (wep.pellets - 1) / 2) * wep.spread;
+          const ang = baseAng + offset;
+          fireBullet(
+            heroGroup.position.x, heroGroup.position.z,
+            heroGroup.position.x + Math.cos(ang) * 10,
+            heroGroup.position.z + Math.sin(ang) * 10,
+            wep.dmg, wep.color
+          );
+        }
+        playTone(620, 0.06, 'sawtooth', 0.04);
+      }
+    }
+
+    // Update Bullets
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.x += b.vx * dt;
+      b.z += b.vz * dt;
+      b.life -= dt;
+      b.mesh.position.set(b.x, 1.1, b.z);
+      let hit = false;
+      for (let j = zombies.length - 1; j >= 0; j--) {
+        const z = zombies[j];
+        if (Math.hypot(b.x - z.x, b.z - z.z) < 0.95) {
+          z.hp -= b.dmg;
+          hit = true;
+          if (z.hp <= 0) {
+            scene.remove(z.mesh);
+            zombies.splice(j, 1);
+            state.zombiesAlive--;
+            state.wood += 1;
+            if (Math.random() < 0.5) state.stone += 1;
+            updateBackpackVisuals();
+          }
+          break;
+        }
+      }
+      if (hit || b.life <= 0) {
+        scene.remove(b.mesh);
+        bullets.splice(i, 1);
+      }
+    }
+
+    // Wave Spawner & Progression
+    const cfg = CAMPAIGN[Math.min(CAMPAIGN.length - 1, state.level - 1)];
+    if (state.zombiesToSpawn > 0) {
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        spawnZombie();
+        state.zombiesToSpawn--;
+        state.spawnTimer = cfg.spawnRate;
+      }
+    } else if (state.zombiesAlive === 0) {
+      // Wave Cleared!
+      state.level++;
+      const nextCfg = CAMPAIGN[Math.min(CAMPAIGN.length - 1, state.level - 1)];
+      const bonusCount = state.level > CAMPAIGN.length ? (state.level - CAMPAIGN.length) * 5 : 0;
+      state.zombiesToSpawn = nextCfg.count + bonusCount;
+      state.spawnTimer = 2.6;
+
+      // Auto-patch Hero & Structures
+      state.heroMaxHp += 15;
+      state.heroHp = Math.min(state.heroMaxHp, state.heroHp + 25);
+      state.baseHp = Math.min(state.baseMaxHp, state.baseHp + 12);
+      walls.forEach(w => { w.hp = Math.min(w.maxHp, w.hp + 12); });
+      playTone(660, 0.25, 'triangle', 0.12);
+      showToast(`Level ${state.level - 1} Cleared! Outpost Patched +12 HP`);
+    }
+
+    // Update Zombies AI
+    zombies.forEach(z => {
+      z.atkCd = Math.max(0, z.atkCd - dt);
+      const distHero = Math.hypot(heroGroup.position.x - z.x, heroGroup.position.z - z.z);
+      const targetHero = distHero < 7.5;
+      const tx = targetHero ? heroGroup.position.x : 0;
+      const tz = targetHero ? heroGroup.position.z : 0;
+      const dx = tx - z.x, dz = tz - z.z;
+      const dist = Math.hypot(dx, dz) || 1;
+
+      // Check Wall Collision
+      let blockedWall = null;
+      for (const w of walls) {
+        if (w.hp > 0 && Math.abs(z.x - w.x) < 3.4 && Math.abs(z.z - w.z) < 1.15) {
+          blockedWall = w;
+          break;
+        }
+      }
+
+      if (blockedWall) {
+        if (z.atkCd <= 0) {
+          z.atkCd = 1.15;
+          blockedWall.hp -= z.dmg;
+          if (blockedWall.hp <= 0) {
+            blockedWall.mesh.visible = false;
+          }
+        }
+      } else if (targetHero && dist < 1.35) {
+        if (z.atkCd <= 0) {
+          z.atkCd = 1.15;
+          state.heroHp = Math.max(0, state.heroHp - z.dmg);
+          state.lastHitTimer = 0;
+          playTone(130, 0.12, 'sawtooth', 0.08);
+        }
+      } else if (!targetHero && dist < 2.8) {
+        if (z.atkCd <= 0) {
+          z.atkCd = 1.15;
+          state.baseHp = Math.max(0, state.baseHp - z.dmg);
+          playTone(110, 0.14, 'sawtooth', 0.08);
+        }
+      } else {
+        z.x += (dx / dist) * z.speed * dt;
+        z.z += (dz / dist) * z.speed * dt;
+        z.mesh.position.set(z.x, 0, z.z);
+        z.mesh.rotation.y = Math.atan2(dx, dz);
+      }
+    });
+
+    // Check Game Over
+    if (state.heroHp <= 0 || state.baseHp <= 0) {
+      window.__gameStarted = false;
+      document.getElementById('gameover-stats').textContent = `You defended Timberfall Hold until Level ${state.level}.`;
+      document.getElementById('gameover-modal').style.display = 'flex';
+    }
+
+    // Pad Detection & 0.55s Stand-Still Arming
+    let nearPad = null;
+    pads.forEach(p => {
+      if (Math.hypot(heroGroup.position.x - p.x, heroGroup.position.z - p.z) < 1.85) {
+        nearPad = p;
+      }
+    });
+
+    const padCard = document.getElementById('pad-card');
+    if (nearPad) {
+      state.activePad = nearPad;
+      padCard.style.display = 'flex';
+      const isMax = nearPad.level >= nearPad.maxLevel && nearPad.id !== 'workshop';
+      const cost = nearPad.cost(nearPad.level);
+      document.getElementById('pad-name').textContent = nearPad.name;
+      document.getElementById('pad-lvl').textContent = isMax ? 'MAXED' : `Lv. ${nearPad.level} → ${nearPad.level + 1}`;
+      document.getElementById('pad-desc').textContent = nearPad.desc(nearPad.level);
+      document.getElementById('pad-cost').textContent = isMax
+        ? 'Fully Upgraded'
+        : `Cost: ${cost.wood ? cost.wood + ' 🪵 ' : ''}${cost.stone ? cost.stone + ' 🪨' : ''}`;
+      buildBtn.disabled = isMax || !canAfford(cost);
+      buildBtn.textContent = isMax ? '✔ MAXED' : '🔨 BUILD / UPGRADE [E]';
+
+      if (!isMoving && !isMax && canAfford(cost)) {
+        state.padArmTimer += dt;
+        document.getElementById('arm-bar-fill').style.width = Math.min(100, (state.padArmTimer / 0.55) * 100) + '%';
+        if (state.padArmTimer >= 0.55) {
+          tryBuildPad(nearPad);
+        }
+      } else {
+        state.padArmTimer = 0;
+        document.getElementById('arm-bar-fill').style.width = '0%';
+      }
+    } else {
+      state.activePad = null;
+      state.padArmTimer = 0;
+      padCard.style.display = 'none';
+    }
+
+    // Update HUD
+    document.getElementById('hero-hp-text').textContent = `${Math.ceil(state.heroHp)}/${state.heroMaxHp}`;
+    document.getElementById('hero-hp-fill').style.width = `${(state.heroHp / state.heroMaxHp) * 100}%`;
+    document.getElementById('base-hp-text').textContent = `${Math.ceil(state.baseHp)}/${state.baseMaxHp}`;
+    document.getElementById('base-hp-fill').style.width = `${(state.baseHp / state.baseMaxHp) * 100}%`;
+    document.getElementById('wood-text').textContent = state.wood;
+    document.getElementById('stone-text').textContent = state.stone;
+    document.getElementById('weapon-text').textContent = WEAPONS[state.weaponIdx].name;
+
+    const waveTitle = state.level <= CAMPAIGN.length
+      ? CAMPAIGN[state.level - 1].title
+      : `Level ${state.level} — Endless Overdrive`;
+    document.getElementById('wave-title').textContent = waveTitle;
+    document.getElementById('wave-sub').textContent = `Zombies Remaining: ${state.zombiesToSpawn + state.zombiesAlive}`;
+
+    renderer.render(scene, camera);
+  }
+
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
